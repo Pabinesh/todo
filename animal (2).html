@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animal Migration Predictor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <style>
+        * {
+            margin: 0;    
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .input-panel, .results-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e1e5e9;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            background: white;
+        }
+
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .coordinate-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .predict-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+        }
+
+        .predict-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+        }
+
+        .predict-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .map-container {
+            grid-column: 1 / -1;
+            height: 400px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+
+        .results-container {
+            margin-top: 20px;
+        }
+
+        .result-card {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            transform: translateY(10px);
+            opacity: 0;
+            animation: slideIn 0.5s ease forwards;
+        }
+
+        @keyframes slideIn {
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .result-card h3 {
+            margin-bottom: 10px;
+            font-size: 1.3rem;
+        }
+
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .result-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+
+        .probability-bar {
+            width: 100%;
+            height: 20px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .probability-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            border-radius: 10px;
+            transition: width 1s ease;
+        }
+
+        .species-selector {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .species-btn {
+            padding: 10px 15px;
+            border: 2px solid #e1e5e9;
+            background: white;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            font-weight: 500;
+        }
+
+        .species-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .species-btn:hover {
+            border-color: #667eea;
+            transform: translateY(-2px);
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .environmental-data {
+            background: rgba(102, 126, 234, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .environmental-data h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .env-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+        }
+
+        .env-item {
+            text-align: center;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .env-value {
+            font-weight: bold;
+            color: #667eea;
+            font-size: 1.2rem;
+        }
+
+        .env-label {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .coordinate-inputs {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🦅 Animal Migration Predictor</h1>
+            <p>Predict animal migration patterns based on location and environmental factors</p>
+        </div>
+
+        <div class="main-content">
+            <div class="input-panel">
+                <h2>📍 Location & Parameters</h2>
+                
+                <div class="input-group">
+                    <label>Species Type</label>
+                    <div class="species-selector">
+                        <div class="species-btn active" data-species="birds">🦅 Birds</div>
+                        <div class="species-btn" data-species="mammals">🦌 Mammals</div>
+                        <div class="species-btn" data-species="marine">🐋 Marine</div>
+                        <div class="species-btn" data-species="insects">🦋 Insects</div>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>Coordinates</label>
+                    <div class="coordinate-inputs">
+                        <input type="number" id="latitude" placeholder="Latitude" step="0.000001" min="-90" max="90">
+                        <input type="number" id="longitude" placeholder="Longitude" step="0.000001" min="-180" max="180">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="season">Current Season</label>
+                    <select id="season">
+                        <option value="spring">🌸 Spring</option>
+                        <option value="summer">☀️ Summer</option>
+                        <option value="autumn">🍂 Autumn</option>
+                        <option value="winter">❄️ Winter</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label for="temperature">Temperature (°C)</label>
+                    <input type="number" id="temperature" placeholder="e.g., 15" step="0.1">
+                </div>
+
+                <div class="input-group">
+                    <label for="windSpeed">Wind Speed (km/h)</label>
+                    <input type="number" id="windSpeed" placeholder="e.g., 20" step="0.1" min="0">
+                </div>
+
+                <button class="predict-btn" onclick="predictMigration()">
+                    🔮 Predict Migration
+                </button>
+
+                <div class="loading" id="loading">
+                    🔄 Analyzing migration patterns...
+                </div>
+            </div>
+
+            <div class="results-panel">
+                <h2>📊 Prediction Results</h2>
+                <div id="results">
+                    <p style="text-align: center; color: #999; margin-top: 50px;">
+                        Enter coordinates and click "Predict Migration" to see results
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let map;
+        let marker;
+        let selectedSpecies = 'birds';
+
+        // Initialize map
+        function initMap() {
+            map = L.map('map').setView([40.7128, -74.0060], 4);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Add click handler to map
+            map.on('click', function(e) {
+                const lat = e.latlng.lat.toFixed(6);
+                const lng = e.latlng.lng.toFixed(6);
+                
+                document.getElementById('latitude').value = lat;
+                document.getElementById('longitude').value = lng;
+                
+                updateMapMarker(lat, lng);
+            });
+        }
+
+        // Update map marker
+        function updateMapMarker(lat, lng) {
+            if (marker) {
+                map.removeLayer(marker);
+            }
+            
+            marker = L.marker([lat, lng]).addTo(map);
+            map.setView([lat, lng], 8);
+        }
+
+        // Species selection handler
+        document.querySelectorAll('.species-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.species-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                selectedSpecies = this.dataset.species;
+            });
+        });
+
+        // Coordinate input handlers
+        document.getElementById('latitude').addEventListener('input', updateMarkerFromInputs);
+        document.getElementById('longitude').addEventListener('input', updateMarkerFromInputs);
+
+        function updateMarkerFromInputs() {
+            const lat = parseFloat(document.getElementById('latitude').value);
+            const lng = parseFloat(document.getElementById('longitude').value);
+            
+            if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                updateMapMarker(lat, lng);
+            }
+        }
+
+        // Migration prediction logic
+        function predictMigration() {
+            const latitude = parseFloat(document.getElementById('latitude').value);
+            const longitude = parseFloat(document.getElementById('longitude').value);
+            const season = document.getElementById('season').value;
+            const temperature = parseFloat(document.getElementById('temperature').value) || 15;
+            const windSpeed = parseFloat(document.getElementById('windSpeed').value) || 10;
+
+            // Validation
+            if (isNaN(latitude) || isNaN(longitude)) {
+                alert('Please enter valid coordinates');
+                return;
+            }
+
+            if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+                alert('Please enter valid coordinate ranges (Lat: -90 to 90, Lng: -180 to 180)');
+                return;
+            }
+
+            // Show loading
+            document.getElementById('loading').classList.add('show');
+            document.querySelector('.predict-btn').disabled = true;
+
+            // Simulate API call delay
+            setTimeout(() => {
+                const predictions = generateMigrationPrediction(latitude, longitude, season, temperature, windSpeed, selectedSpecies);
+                displayResults(predictions);
+                
+                document.getElementById('loading').classList.remove('show');
+                document.querySelector('.predict-btn').disabled = false;
+            }, 1500);
+        }
+
+        // Generate migration prediction (simulated ML model)
+        function generateMigrationPrediction(lat, lng, season, temp, windSpeed, species) {
+            // Simulate complex ML predictions based on inputs
+            const seasonMultiplier = {
+                'spring': 0.8,
+                'summer': 0.3,
+                'autumn': 0.9,
+                'winter': 0.4
+            };
+
+            const speciesMultiplier = {
+                'birds': 1.0,
+                'mammals': 0.6,
+                'marine': 0.8,
+                'insects': 0.9
+            };
+
+            // Base migration probability calculation
+            let baseProbability = 0.3;
+            
+            // Temperature influence
+            if (temp < 5 || temp > 35) baseProbability += 0.3;
+            if (temp < -5 || temp > 40) baseProbability += 0.2;
+            
+            // Latitude influence (higher latitudes more likely to migrate)
+            baseProbability += Math.abs(lat) / 180 * 0.4;
+            
+            // Season influence
+            baseProbability *= seasonMultiplier[season];
+            
+            // Species influence
+            baseProbability *= speciesMultiplier[species];
+            
+            // Wind influence
+            const windFactor = Math.min(windSpeed / 30, 1) * 0.2;
+            baseProbability += windFactor;
+            
+            // Ensure probability is between 0 and 1
+            const migrationProbability = Math.min(Math.max(baseProbability, 0), 1);
+            
+            // Generate distance based on probability and location
+            const maxDistance = species === 'birds' ? 15000 : species === 'marine' ? 20000 : 5000;
+            const migrationDistance = migrationProbability * maxDistance * (0.5 + Math.random() * 0.5);
+            
+            // Generate timing
+            const urgencyScore = migrationProbability * 100;
+            const daysUntilMigration = Math.max(1, Math.round((1 - migrationProbability) * 30));
+            
+            // Generate environmental assessment
+            const environmentalFactors = {
+                temperature: temp,
+                windConditions: windSpeed < 15 ? 'Favorable' : windSpeed < 30 ? 'Moderate' : 'Challenging',
+                seasonalPressure: season === 'spring' || season === 'autumn' ? 'High' : 'Low',
+                latitude: Math.abs(lat),
+                climateZone: Math.abs(lat) < 23.5 ? 'Tropical' : Math.abs(lat) < 66.5 ? 'Temperate' : 'Polar'
+            };
+
+            return {
+                migrationProbability,
+                migrationDistance: Math.round(migrationDistance),
+                daysUntilMigration,
+                urgencyScore: Math.round(urgencyScore),
+                environmentalFactors,
+                species,
+                location: { lat, lng },
+                season
+            };
+        }
+
+        // Display prediction results
+        function displayResults(predictions) {
+            const resultsDiv = document.getElementById('results');
+            
+            const speciesEmoji = {
+                'birds': '🦅',
+                'mammals': '🦌',
+                'marine': '🐋',
+                'insects': '🦋'
+            };
+
+            resultsDiv.innerHTML = `
+                <div class="environmental-data">
+                    <h4>🌍 Environmental Conditions</h4>
+                    <div class="env-grid">
+                        <div class="env-item">
+                            <div class="env-value">${predictions.environmentalFactors.temperature}°C</div>
+                            <div class="env-label">Temperature</div>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-value">${predictions.environmentalFactors.windConditions}</div>
+                            <div class="env-label">Wind Conditions</div>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-value">${predictions.environmentalFactors.climateZone}</div>
+                            <div class="env-label">Climate Zone</div>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-value">${predictions.environmentalFactors.seasonalPressure}</div>
+                            <div class="env-label">Seasonal Pressure</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="result-card">
+                    <h3>${speciesEmoji[predictions.species]} Migration Likelihood</h3>
+                    <div class="result-item">
+                        <span>Probability:</span>
+                        <span><strong>${(predictions.migrationProbability * 100).toFixed(1)}%</strong></span>
+                    </div>
+                    <div class="probability-bar">
+                        <div class="probability-fill" style="width: ${predictions.migrationProbability * 100}%"></div>
+                    </div>
+                </div>
+
+                <div class="result-card" style="animation-delay: 0.2s;">
+                    <h3>📏 Migration Details</h3>
+                    <div class="result-item">
+                        <span>Estimated Distance:</span>
+                        <span><strong>${predictions.migrationDistance.toLocaleString()} km</strong></span>
+                    </div>
+                    <div class="result-item">
+                        <span>Migration Window:</span>
+                        <span><strong>${predictions.daysUntilMigration} days</strong></span>
+                    </div>
+                    <div class="result-item">
+                        <span>Urgency Score:</span>
+                        <span><strong>${predictions.urgencyScore}/100</strong></span>
+                    </div>
+                </div>
+
+                <div class="result-card" style="animation-delay: 0.4s;">
+                    <h3>🎯 Recommendation</h3>
+                    <div class="result-item">
+                        <span>Migration Status:</span>
+                        <span><strong>${predictions.migrationProbability > 0.7 ? 'Highly Likely' : 
+                                        predictions.migrationProbability > 0.4 ? 'Possible' : 'Unlikely'}</strong></span>
+                    </div>
+                    <div class="result-item">
+                        <span>Best Tracking Time:</span>
+                        <span><strong>${predictions.season === 'spring' ? 'Early Morning' : 
+                                        predictions.season === 'autumn' ? 'Late Afternoon' : 'Midday'}</strong></span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            
+            // Set default coordinates (New York)
+            document.getElementById('latitude').value = '40.7128';
+            document.getElementById('longitude').value = '-74.0060';
+            updateMapMarker(40.7128, -74.0060);
+        });
+    </script>
+</body>
+</html>
